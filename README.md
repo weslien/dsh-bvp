@@ -158,14 +158,19 @@ set proven on kernel 6.8 + podman. Each session runs in its own KVM
 microVM under Steelcage's jail (userns, pivot_root, uid mapping) — warm
 forks, accumulating state, millisecond resumes.
 
+The image is published multi-arch (amd64 + arm64) at
+`ghcr.io/weslien/steelcage-dev:0.18.0`. Pulling is the normal path —
+`make steelcage-run` pulls when missing and serves on 127.0.0.1:8080
+(`PORT=` to override). Building from the vendor deb is the dev path.
+
 It is standalone: the loop's sandbox is the gVisor bridge above. The image
 cannot bake `/dev/kvm` or the userns sysctl — on a Mac those come from a
-Lima VM (vz + nested virtualization). Build, run, and the full flag matrix
-live in `steelcage/README.md`.
+Lima VM (vz + nested virtualization). The full flag matrix and the
+one-line Mac command live in `steelcage/README.md`.
 
 ```bash
-make steelcage-image   # build for this architecture (fetch the deb first)
-make steelcage-run     # serve on 127.0.0.1:8080
+make steelcage-run              # pull the published image and serve
+make steelcage-image            # dev path: build locally (fetch the deb first)
 ```
 
 ## Configuration

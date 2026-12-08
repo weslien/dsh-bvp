@@ -25,8 +25,8 @@ help:
 	@echo "  make console   run the loop in the terminal"
 	@echo "  make hello     provider smoke test (one prompt through the adapter)"
 	@echo "  make clean     remove dist/"
-	@echo "  make steelcage-image  build the Steelcage dev container (see steelcage/)"
-	@echo "  make steelcage-run    run the Steelcage dev container on 127.0.0.1:8080 (PORT= to override)"
+	@echo "  make steelcage-run    run the dev container (pulls the published image); PORT= to override"
+	@echo "  make steelcage-image  dev path: build locally from the vendor deb (see steelcage/)"
 	@echo "  make steelcage-clean  stop and remove the container and image"
 
 setup:

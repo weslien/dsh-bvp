@@ -4,6 +4,22 @@ Steelcage v0.18.0 plus the starter agent, baked into one image.
 Proven end-to-end 2026-12-08: bare-metal turns on a Linux host, and
 container turns (warm-fork replies) on kernel 6.8.0-147 with podman.
 
+## Pull and run (the normal path)
+
+The image is published multi-arch (amd64 + arm64) at
+`ghcr.io/weslien/steelcage-dev:0.18.0`. `./run.sh` pulls it when missing:
+
+    ./run.sh                      # serve on 127.0.0.1:8080
+    ./run.sh 8081                 # or another port
+
+From a Mac with the Lima VM up, no git and no repo needed — one line:
+
+    limactl shell steel -- sudo podman run -d --name steelcage-dev \
+      --device /dev/kvm --cap-add ALL \
+      --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+      --security-opt label=disable \
+      -p 127.0.0.1:8081:8080 ghcr.io/weslien/steelcage-dev:0.18.0
+
 ## What the image bakes vs what the host provides
 
 | Layer | Contents |
@@ -17,8 +33,9 @@ hypervisor settings. On a Mac the VM under the container must be Lima
 provide KVM. The userns sysctl fix lives in
 `/etc/sysctl.d/60-steelcage-userns.conf` on the VM (persistent).
 
-## Get the deb
+## Dev path: get the deb
 
+Only needed to modify the image, or when the registry is unreachable.
 The build context needs `steelcage_0.18.0_<arch>.deb` next to the Dockerfile.
 Steelcage ships via filebin links in the release email — they expire within
 days, so mirror the deb as soon as a release lands. Direct file pattern:
@@ -39,13 +56,13 @@ amd64 (Linux box):
 
 From the repo root, `make steelcage-image` picks the architecture for you.
 
-## Run
+## Smoke test
 
-    ./run.sh          # publishes 127.0.0.1:8080; self-elevates with sudo
     curl -s localhost:8080/v1/turn -d '{"session_id":"s1","input":{"text":"hi"}}'
 
-On the Mac the port chain is: container :8080 → (publish) VM localhost:8080
-→ (Lima automatic forward) Mac localhost:8080.
+`./run.sh` self-elevates with sudo and publishes 127.0.0.1:8080. On the Mac
+the port chain is: container :8080 → (publish) VM localhost:8080 → (Lima
+automatic forward) Mac localhost:8080.
 
 ## Your own agent
 

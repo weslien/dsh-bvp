@@ -15,7 +15,9 @@ if [ "$(id -u)" -ne 0 ] && [ -z "${STEELCAGE_SUDO:-}" ]; then
 fi
 
 PORT="${1:-8080}"
-IMAGE="localhost/steelcage-dev:0.18.0"
+# Published multi-arch image is the normal path: run pulls it when missing.
+# STEELCAGE_IMAGE overrides (e.g. a local dev build: localhost/steelcage-dev:0.18.0).
+IMAGE="${STEELCAGE_IMAGE:-ghcr.io/weslien/steelcage-dev:0.18.0}"
 
 command -v podman >/dev/null 2>&1 && ENGINE=podman || ENGINE=docker
 
