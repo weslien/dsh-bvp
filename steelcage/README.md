@@ -4,21 +4,33 @@ Steelcage v0.18.0 plus the starter agent, baked into one image.
 Proven end-to-end 2026-12-08: bare-metal turns on a Linux host, and
 container turns (warm-fork replies) on kernel 6.8.0-147 with podman.
 
-## Pull and run (the normal path)
+## Pull and run (private registry)
 
 The image is published multi-arch (amd64 + arm64) at
-`ghcr.io/weslien/steelcage-dev:0.18.0`. `./run.sh` pulls it when missing:
+`ghcr.io/weslien/steelcage-dev:0.18.0`. The package is PRIVATE: the image
+carries the vendor's binary, and redistribution rights are not ours to
+grant. Pulling needs a one-time login with a PAT that has read:packages:
+
+    limactl shell steel           # on the Mac, enter the VM
+    sudo podman login ghcr.io     # user: your GitHub user; password: the PAT
+    exit
+
+Then `./run.sh` pulls when missing:
 
     ./run.sh                      # serve on 127.0.0.1:8080
     ./run.sh 8081                 # or another port
 
-From a Mac with the Lima VM up, no git and no repo needed — one line:
+From a Mac with the VM logged in, no git and no repo needed — one line:
 
     limactl shell steel -- sudo podman run -d --name steelcage-dev \
       --device /dev/kvm --cap-add ALL \
       --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
       --security-opt label=disable \
       -p 127.0.0.1:8081:8080 ghcr.io/weslien/steelcage-dev:0.18.0
+
+The login lives in the VM's root podman storage. The run command uses
+`sudo podman` inside the VM, so a login on the Mac host does not count.
+Without registry access, build from the deb — the dev path below.
 
 ## What the image bakes vs what the host provides
 

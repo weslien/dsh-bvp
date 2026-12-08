@@ -159,9 +159,11 @@ microVM under Steelcage's jail (userns, pivot_root, uid mapping) — warm
 forks, accumulating state, millisecond resumes.
 
 The image is published multi-arch (amd64 + arm64) at
-`ghcr.io/weslien/steelcage-dev:0.18.0`. Pulling is the normal path —
+`ghcr.io/weslien/steelcage-dev:0.18.0` — PRIVATE, because the image carries
+the vendor's binary and redistribution rights are not ours. With registry
+access (a one-time PAT login inside the runtime, see `steelcage/README.md`),
 `make steelcage-run` pulls when missing and serves on 127.0.0.1:8080
-(`PORT=` to override). Building from the vendor deb is the dev path.
+(`PORT=` to override). Without access, build from the vendor deb (dev path).
 
 It is standalone: the loop's sandbox is the gVisor bridge above. The image
 cannot bake `/dev/kvm` or the userns sysctl — on a Mac those come from a
