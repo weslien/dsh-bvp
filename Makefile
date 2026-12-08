@@ -11,8 +11,9 @@
 SHELL := /bin/bash
 OS   := $(shell uname -s)
 ARCH := $(shell uname -m)
+STEEL_ARCH := $(if $(filter aarch64 arm64,$(ARCH)),arm64,amd64)
 
-.PHONY: help setup check deps-dsh build web console hello clean
+.PHONY: help setup check deps-dsh build web console hello clean steelcage-image steelcage-run steelcage-clean
 
 help:
 	@echo "dsh-bvp targets:"
@@ -24,6 +25,9 @@ help:
 	@echo "  make console   run the loop in the terminal"
 	@echo "  make hello     provider smoke test (one prompt through the adapter)"
 	@echo "  make clean     remove dist/"
+	@echo "  make steelcage-image  build the Steelcage dev container (see steelcage/)"
+	@echo "  make steelcage-run    run the Steelcage dev container on 127.0.0.1:8080 (PORT= to override)"
+	@echo "  make steelcage-clean  stop and remove the container and image"
 
 setup:
 	npm install
@@ -84,3 +88,16 @@ hello:
 
 clean:
 	rm -rf dist
+
+# --- Steelcage dev container (see steelcage/README.md) ----------------------
+
+steelcage-image:
+	@test -f steelcage/steelcage_0.18.0_$(STEEL_ARCH).deb || { echo "steelcage: missing steelcage/steelcage_0.18.0_$(STEEL_ARCH).deb — fetch it first, see steelcage/README.md"; exit 1; }
+	sudo podman build -t steelcage-dev:0.18.0 --build-arg STEEL_ARCH=$(STEEL_ARCH) steelcage/
+
+steelcage-run:
+	./steelcage/run.sh $(PORT)
+
+steelcage-clean:
+	-sudo podman rm -f steelcage-dev
+	-sudo podman rmi steelcage-dev:0.18.0

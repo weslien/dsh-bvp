@@ -150,6 +150,24 @@ The workspace bridge (`src/bvp-workspace.ts`):
 - If the runtime is missing, `start()` throws and dispatch continues
   text-only. The loop never hard-fails on a missing sandbox.
 
+## Steelcage dev container
+
+`steelcage/` bakes a Steelcage v0.18.0 dev environment into one container
+image: `steel-serve`, the starter agent, and python3, with the runtime flag
+set proven on kernel 6.8 + podman. Each session runs in its own KVM
+microVM under Steelcage's jail (userns, pivot_root, uid mapping) — warm
+forks, accumulating state, millisecond resumes.
+
+It is standalone: the loop's sandbox is the gVisor bridge above. The image
+cannot bake `/dev/kvm` or the userns sysctl — on a Mac those come from a
+Lima VM (vz + nested virtualization). Build, run, and the full flag matrix
+live in `steelcage/README.md`.
+
+```bash
+make steelcage-image   # build for this architecture (fetch the deb first)
+make steelcage-run     # serve on 127.0.0.1:8080
+```
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -190,6 +208,10 @@ examples/
   hello.yml            smoke-test composition
 bin/
   dsh-bvp.mjs          CLI entry: dsh-bvp [--web] [--port N] [--no-open] [request]
+steelcage/
+  Dockerfile           Steelcage dev image: app-layer bake (deb extracted)
+  run.sh               run it: proven runtime flags, self-elevating
+  README.md            get the deb, build, run, flag matrix, alternatives
 ```
 
 ## Status
