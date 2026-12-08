@@ -94,6 +94,25 @@ Run a different request:
 BVP_REQUEST="write a python cli that counts words in a text file" npm start
 ```
 
+Or link the CLI and use it as a command:
+
+```bash
+npm link                 # once: puts dsh-bvp on your PATH
+dsh-bvp                  # console mode, default request
+dsh-bvp "build a snake game"
+dsh-bvp --web            # web dashboard, requests submitted on the page
+```
+
+## Web dashboard
+
+`dsh-bvp --web` serves a live dashboard on localhost (default port 4173,
+`--port` to change). Type a request on the page and press run: the loop runs
+in the same process and every stage event streams to the page over SSE —
+triage verdict, dependency graph, waves, files written, sandbox results,
+verify, and the report. A refresh replays the latest run. One run at a time;
+a second request while a run is in flight gets a 409. The server binds to
+127.0.0.1 only — it is a local tool, not a service.
+
 ## Sandbox notes
 
 The workspace bridge (`src/bvp-workspace.ts`):
@@ -118,12 +137,14 @@ The workspace bridge (`src/bvp-workspace.ts`):
 | `BVP_REQUEST` | `build a terminal based tic tac toe game` | The request the loop runs |
 | `BVP_RUNSC` | `/usr/local/bin/runsc` | gVisor runtime path |
 | `BVP_WORKSPACE_IMAGE` | `docker.io/library/python:3.12-alpine` | Sandbox base image |
+| `BVP_WEB_PORT` | `4173` | dashboard port (web mode) |
 | `DSH_BVP_MODEL` | `openai/gpt-oss-120b` | Model for the hello smoke test |
 
 ## Repository layout
 
 ```
 cordis.yml             the composition: LLM service + adapter + one plugin per stage
+web.yml                the loop + dashboard composition (web mode)
 run-composition.mjs    runner: loads a composition by path (default ./cordis.yml)
 src/
   openai-adapter.ts    OpenAI-wire provider adapter for ctx.llm
@@ -136,9 +157,12 @@ src/
   bvp-verify.ts        verify stage
   bvp-report.ts        report stage
   bvp-loop.ts          orchestrator: runs the loop live
+  bvp-web.ts           web dashboard: SSE live view, localhost only
 examples/
   hello.ts             provider smoke test
   hello.yml            smoke-test composition
+bin/
+  dsh-bvp.mjs          CLI entry: dsh-bvp [--web] [--port N] [request]
 ```
 
 ## Status
@@ -149,6 +173,7 @@ Demo-grade, and honest about it:
 - The loop ran end to end against an OpenAI-wire gateway: triage, decompose,
   parallel waves, sandbox compile, verify, report.
 - Bespoke by design: one plugin per stage, no framework under cordis.
+- The web dashboard streams the same loop over SSE; console mode is unchanged.
 
 ## License
 

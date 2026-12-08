@@ -20,6 +20,9 @@
   "engines": {
     "node": ">=20"
   },
+  "bin": {
+    "dsh-bvp": "./bin/dsh-bvp.mjs"
+  },
   "scripts": {
     "start": "node --import tsx run-composition.mjs ./cordis.yml",
     "hello": "node --import tsx run-composition.mjs ./examples/hello.yml"
