@@ -5,10 +5,11 @@
 //   report. Each stage prints what actually happened, with the model and
 //   specialty used.
 //
-// The loop body is exposed as the "bvpLoop" service (run). Console mode runs
-// it once on load; web mode (BVP_WEB=1) leaves it idle until the dashboard
-// submits a request. Every step also goes through onBvpEvent listeners, which
-// the web plugin forwards to the dashboard over SSE.
+// The loop body is exposed as the "bvpLoop" service (run). Two surfaces load
+// it: the standalone cordis.yml composition runs it once on load through the
+// bvp-console plugin, and a dsh profile exposes it as the model-callable "bvp"
+// tool through bvp-tool. run() also emits every step to onBvpEvent listeners —
+// an extension point for UIs; the dsh tool result carries the report.
 import { PROVIDER } from './models.ts'
 
 export const name = 'bvp-loop'
@@ -40,8 +41,8 @@ async function providerReady(ctx: any, timeoutMs = 10000): Promise<boolean> {
 }
 
 // --- Event plumbing --------------------------------------------------------
-// Console mode has no listeners and prints only. The web plugin subscribes
-// via onBvpEvent and forwards every event to the dashboard.
+// An extension point for UIs. The console run has no listeners and prints
+// only; a future surface can subscribe via onBvpEvent and forward every event.
 export type BvpEvent = { type: string; [k: string]: any }
 
 const listeners: Array<(e: BvpEvent) => void> = []
@@ -62,10 +63,28 @@ function emit(e: BvpEvent): void {
 
 // ---------------------------------------------------------------------------
 
+export type RunResult =
+  | {
+      ok: true
+      verdict: string
+      pieces: any[]
+      waves: number
+      verify: any
+      report: any
+      files: string[]
+    }
+  | {
+      ok: false
+      stopped: 'provider' | 'triage' | 'error'
+      verdict?: string
+      reason?: string
+      message?: string
+    }
+
 export async function apply(ctx: any) {
-  // run() is the whole loop for one request. Console mode calls it once on
-  // load; web mode exposes it as a service and lets the dashboard submit.
-  const run = async (request: string): Promise<void> => {
+  // run() is the whole loop for one request and returns a result object the
+  // caller can format (the dsh tool) or ignore (the console runner).
+  const run = async (request: string): Promise<RunResult> => {
     try {
       emit({ type: 'run-start', request })
       console.log(`${c.bold}dsh-bvp · the request loop, live${c.reset}`)
@@ -77,7 +96,7 @@ export async function apply(ctx: any) {
       if (!(await providerReady(ctx))) {
         console.error(`${c.yellow}provider never registered - check the openai-adapter plugin${c.reset}`)
         emit({ type: 'run-error', message: 'provider never registered' })
-        return
+        return { ok: false, stopped: 'provider', reason: 'provider never registered' }
       }
 
       // triage
@@ -88,7 +107,7 @@ export async function apply(ctx: any) {
       emit({ type: 'triage', verdict: triage.verdict, reason: triage.reason, model: triage.model })
       if (triage.verdict !== 'DISPATCH') {
         console.log(`${c.gray}not dispatching — stopping here.${c.reset}`)
-        return
+        return { ok: false, stopped: 'triage', verdict: triage.verdict, reason: triage.reason }
       }
 
       // decompose -> dependency graph
@@ -105,7 +124,7 @@ export async function apply(ctx: any) {
       // briefs; the gVisor sandbox writes and executes their code.
       console.log(`${c.blue}dispatch${c.reset} ${c.gray}elephant holds the graph, goldfish get fresh briefs${c.reset}`)
       const { results, waves, workspace } = await ctx.dispatch(pieces, (e: any) => {
-        emit(e) // forward every dispatch event to the listeners (web dashboard)
+        emit(e) // forward every dispatch event to the listeners (extension point)
         if (e.type === 'workspace') {
           console.log(
             e.status === 'started'
@@ -155,20 +174,26 @@ export async function apply(ctx: any) {
         if (line.trim()) console.log(`  ${line}`)
       }
       emit({ type: 'report', model: report.model, text: report.text })
+
+      return {
+        ok: true,
+        verdict: triage.verdict,
+        pieces,
+        waves,
+        verify,
+        report,
+        files: workspace?.files ?? [],
+      }
     } catch (err: any) {
       const message = String(err?.message ?? err).split('\n')[0]
       console.error(`${c.yellow}loop error: ${message}${c.reset}`)
       emit({ type: 'run-error', message })
+      return { ok: false, stopped: 'error', message }
     } finally {
       emit({ type: 'run-done' })
     }
   }
 
-  // The web plugin injects this service and submits requests from the page.
+  // The dsh tool plugin injects this service; the console plugin runs it.
   ctx.provide('bvpLoop', { run })
-
-  // Web mode: stay idle until the dashboard submits a request.
-  if (process.env.BVP_WEB === '1') return
-
-  await run(process.env.BVP_REQUEST ?? 'build a terminal based tic tac toe game')
 }

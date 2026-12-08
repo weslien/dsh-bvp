@@ -24,6 +24,7 @@
     "dsh-bvp": "./bin/dsh-bvp.mjs"
   },
   "scripts": {
+    "build": "node scripts/build.mjs",
     "start": "node --import tsx run-composition.mjs ./cordis.yml",
     "hello": "node --import tsx run-composition.mjs ./examples/hello.yml"
   },
@@ -34,9 +35,12 @@
     "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
     "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
     "@deepseek-ai/dsh-llm-deepseek": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-llm-deepseek-api-key": "0.2.2-rc.5"
+    "@deepseek-ai/dsh-llm-deepseek-api-key": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "^0.2.2-rc.5"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
     "tsx": "4.23.15",
     "typescript": "5.9.3"
   }

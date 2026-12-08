@@ -11,6 +11,7 @@
 // loop's triage / decompose / verify stages stream through.
 import { LlmAdapter, LlmError, attributionHeaders } from '@deepseek-ai/dsh-llm'
 import type { Context } from '@deepseek-ai/cordis'
+import { STAGE_MODELS, SPECIALISTS } from './models.ts'
 
 export const name = 'llm-openai'
 export const inject = ['llm']
@@ -49,8 +50,22 @@ class OpenAIWireAdapter extends LlmAdapter {
   }
 
   async listModels(_provider: string) {
-    // Advisory catalog only; core routing accepts any id passed to the wire.
-    return [{ id: DEFAULT_MODEL, name: 'GPT OSS 120b' }]
+    // Advisory catalog: the route default plus every model the registry
+    // names, so the harness UI model menu shows real choices. The ids pass
+    // straight through to the wire; edit src/models.ts to match your
+    // endpoint's catalog. Each entry must carry the provider route id.
+    const ids = new Set<string>([
+      DEFAULT_MODEL,
+      ...Object.values(STAGE_MODELS),
+      ...Object.values(SPECIALISTS).map((s) => s.model),
+    ])
+    return [...ids].map((id) => ({
+      provider: PROVIDER,
+      id,
+      name: id.split('/').pop() ?? id,
+      description: 'OpenAI-wire route — the model id passes straight to the endpoint',
+      inputModalities: ['text'] as ('text' | 'image')[],
+    }))
   }
 
   async *stream(options: any): AsyncGenerator<any, void, unknown> {
@@ -62,15 +77,60 @@ class OpenAIWireAdapter extends LlmAdapter {
       )
     }
 
-    // Build the OpenAI messages array from the harness request.
-    const messages: Array<{ role: string; content: string }> = []
+    // Build the OpenAI messages array from the harness request. The harness
+    // speaks its own block format; the wire needs the OpenAI shapes:
+    // assistant tool-call blocks -> tool_calls, tool results -> role "tool"
+    // messages keyed by tool_call_id.
+    const messages: Array<Record<string, unknown>> = []
     if (options.system) messages.push({ role: 'system', content: options.system })
     for (const m of options.messages ?? []) {
       const role = (m as { role?: string }).role ?? 'user'
-      const text = extractText((m as { content?: unknown }).content)
-      if (!text && role !== 'system') continue // drop empty non-system turns
-      messages.push({ role, content: text })
+      const content = (m as { content?: unknown }).content
+      const blocks: any[] = Array.isArray(content) ? content : [{ type: 'text', text: content }]
+      if (role === 'assistant') {
+        const text = extractText(content)
+        const toolCalls = blocks
+          .filter((b) => b && typeof b === 'object' && (b as any).type === 'tool-call')
+          .map((b: any) => ({
+            id: typeof b.id === 'string' ? b.id : `call-${Math.random().toString(36).slice(2, 10)}`,
+            type: 'function',
+            function: {
+              name: typeof b.name === 'string' ? b.name : '',
+              arguments:
+                typeof b.arguments === 'string' ? b.arguments : JSON.stringify(b.arguments ?? {}),
+            },
+          }))
+        if (!text && toolCalls.length === 0) continue // drop empty assistant turns
+        const msg: Record<string, unknown> = { role: 'assistant', content: text || null }
+        if (toolCalls.length > 0) msg.tool_calls = toolCalls
+        messages.push(msg)
+      } else if (role === 'tool') {
+        const text = extractText(content)
+        messages.push({
+          role: 'tool',
+          tool_call_id: (m as { toolCallId?: string }).toolCallId,
+          content: text,
+        })
+      } else {
+        const text = extractText(content)
+        if (!text) continue // drop empty non-system turns
+        messages.push({ role, content: text })
+      }
     }
+
+    // Tool definitions ride along as OpenAI function tools. The harness hands
+    // them over as {name, description, parameters(JSON schema)}; without this
+    // the endpoint never sees the tools and models role-play calls as text.
+    const wireTools = Array.isArray(options.tools)
+      ? options.tools.map((tool: any) => ({
+          type: 'function',
+          function: {
+            name: tool.name,
+            ...(typeof tool.description === 'string' ? { description: tool.description } : {}),
+            parameters: tool.parameters ?? { type: 'object', properties: {} },
+          },
+        }))
+      : []
 
     const res = await fetch(`${this.baseURL}/chat/completions`, {
       method: 'POST',
@@ -80,7 +140,14 @@ class OpenAIWireAdapter extends LlmAdapter {
         accept: 'text/event-stream',
         authorization: `Bearer ${key}`,
       },
-      body: JSON.stringify({ model: options.model, messages, stream: true }),
+      body: JSON.stringify({
+        model: options.model,
+        messages,
+        stream: true,
+        ...(wireTools.length > 0 ? { tools: wireTools } : {}),
+        ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
+        ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+      }),
       signal: options.signal,
     })
 
@@ -96,6 +163,11 @@ class OpenAIWireAdapter extends LlmAdapter {
     const decoder = new TextDecoder()
     let buf = ''
     let yieldedFinish = false
+    // OpenAI streams tool calls as per-index fragments (id and name on the
+    // first fragment, arguments split across the rest). The harness expects
+    // tool-call-delta chunks — id, optional name, argumentsDelta — and
+    // assembles them into tool-call blocks itself.
+    const toolCalls: Record<number, { id: string; name?: string }> = {}
 
     while (true) {
       const { done, value } = await reader.read()
@@ -127,6 +199,24 @@ class OpenAIWireAdapter extends LlmAdapter {
         }
         if (typeof delta?.reasoning_content === 'string' && delta.reasoning_content.length > 0) {
           yield { type: 'reasoning-delta', index: 1, text: delta.reasoning_content }
+        }
+        for (const tc of Array.isArray(delta?.tool_calls) ? delta.tool_calls : []) {
+          if (!tc || typeof tc !== 'object') continue
+          const idx = typeof (tc as any).index === 'number' ? (tc as any).index : 0
+          const fn = ((tc as any).function ?? {}) as { name?: unknown; arguments?: unknown }
+          const entry = toolCalls[idx] ?? {
+            id: typeof (tc as any).id === 'string' ? (tc as any).id : `call-${idx}`,
+          }
+          if (typeof (tc as any).id === 'string') entry.id = (tc as any).id
+          if (typeof fn.name === 'string') entry.name = fn.name
+          toolCalls[idx] = entry
+          yield {
+            type: 'tool-call-delta',
+            index: idx,
+            id: entry.id,
+            ...(entry.name !== undefined ? { name: entry.name } : {}),
+            argumentsDelta: typeof fn.arguments === 'string' ? fn.arguments : '',
+          }
         }
         if (choice?.finish_reason) {
           if (!yieldedFinish) {

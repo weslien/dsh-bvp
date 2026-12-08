@@ -20,9 +20,11 @@ Four ideas compose this repo. Each has its own origin.
 
 **DeepSeek Harness (dsh) and cordis.** The plugin host. Every loop stage is a
 cordis plugin that provides a named service (`triage`, `decompose`,
-`dispatch`, ...). `cordis.yml` is the composition: the LLM service, one
-provider adapter, and one plugin per stage. `run-composition.mjs` loads it.
-There is no build step; `tsx` runs the TypeScript directly.
+`dispatch`, ...). `cordis.yml` is the console composition: the LLM service,
+one provider adapter, one plugin per stage, and a runner that fires the loop
+once on load. `run-composition.mjs` loads it with `tsx` — no build step for
+the terminal. The stock Web UI mode loads compiled bundles through
+`patches/bvp-web.yml` instead (see below).
 
 **The BVP loop.** A process-first operating pattern for AI work teams: a
 single point of contact takes every request, work moves through fixed stages,
@@ -65,10 +67,13 @@ straight to the wire, so any model your endpoint serves works.
 first-class provider on the harness LLM service (`ctx.llm`). The stock
 DeepSeek adapter speaks the Messages wire; most other gateways speak OpenAI
 chat-completions. This adapter translates: harness messages become an OpenAI
-SSE request, and streaming deltas come back to the harness. The API key is
-read from an environment variable and never written to disk. The endpoint
-defaults to `https://api.openai.com/v1`; point `OPENAI_BASE_URL` at your own
-gateway.
+SSE request, and streaming deltas come back — text, reasoning, and native
+tool calls. Tool definitions ride along on every request, so chat agents in
+the dsh UI can call the `bvp` tool like any built-in. The adapter also serves
+the model catalog the UI's model menu lists: the route default plus every
+model the registry names. The API key is read from an environment variable
+and never written to disk. The endpoint defaults to `https://api.openai.com/v1`;
+point `OPENAI_BASE_URL` at your own gateway.
 
 ## Quick start
 
@@ -76,16 +81,18 @@ Requirements:
 
 - Node.js 20 or newer
 - An OpenAI-wire model endpoint and API key (defaults to OpenAI proper)
+- Optional, for the stock Web UI: the dsh CLI (`make deps-dsh`)
 - Optional, for the sandbox: podman, gVisor (`runsc`), and passwordless sudo
-  for podman
+  for podman (Linux only; the loop degrades to text-only without it)
 
 ```bash
-npm install
+make setup                     # npm install + environment check
 cp .env.example .env.local    # fill in your key
 set -a; . ./.env.local; set +a
 
-npm run hello                 # smoke test: one prompt through the provider
-npm start                     # the full loop
+make hello                     # smoke test: one prompt through the provider
+make console                   # the full loop in the terminal
+make web                       # the stock dsh Web UI with the bvp tool
 ```
 
 Run a different request:
@@ -97,21 +104,35 @@ BVP_REQUEST="write a python cli that counts words in a text file" npm start
 Or link the CLI and use it as a command:
 
 ```bash
-npm link                 # once: puts dsh-bvp on your PATH
-dsh-bvp                  # console mode, default request
-dsh-bvp "build a snake game"
-dsh-bvp --web            # web dashboard, requests submitted on the page
+npm link                              # once: puts dsh-bvp on your PATH
+dsh-bvp                               # console mode, default request
+dsh-bvp "build a snake game"          # console mode, your request
+dsh-bvp --web                         # stock dsh Web UI, bvp tool loaded
+dsh-bvp --web --port 3080 --no-open   # port, no browser auto-open
 ```
 
-## Web dashboard
+The CLI reads `.env.local` from the repo root when the shell has not set the
+variables itself.
 
-`dsh-bvp --web` serves a live dashboard on localhost (default port 4173,
-`--port` to change). Type a request on the page and press run: the loop runs
-in the same process and every stage event streams to the page over SSE —
-triage verdict, dependency graph, waves, files written, sandbox results,
-verify, and the report. A refresh replays the latest run. One run at a time;
-a second request while a run is in flight gets a 409. The server binds to
-127.0.0.1 only — it is a local tool, not a service.
+## The stock dsh Web UI
+
+`dsh-bvp --web` launches the stock DeepSeek Harness Web UI (`dsh web`) with
+`patches/bvp-web.yml` — an overlay that inserts the compiled BVP plugins into
+the web profile. No dashboard code of our own: the UI, sessions, model menu,
+and agent runtime are all stock dsh.
+
+What the overlay adds:
+
+- `bvp` — a model-callable tool. Ask the chat agent to "use the bvp tool to
+  build X" and it runs the full loop inside the tool call: triage, graph,
+  waves, gVisor sandbox, verify, and the four-line report come back as the
+  tool result.
+- The OpenAI-wire provider adapter, so the agent's model menu lists your
+  endpoint's models and you can steer the session with any of them.
+
+`make web` builds the bundle (`scripts/build.mjs`, esbuild) and starts the UI.
+The CLI builds on demand too. Default port 3080 (`--port`), localhost only,
+token in the launch URL.
 
 ## Sandbox notes
 
@@ -137,17 +158,16 @@ The workspace bridge (`src/bvp-workspace.ts`):
 | `BVP_REQUEST` | `build a terminal based tic tac toe game` | The request the loop runs |
 | `BVP_RUNSC` | `/usr/local/bin/runsc` | gVisor runtime path |
 | `BVP_WORKSPACE_IMAGE` | `docker.io/library/python:3.12-alpine` | Sandbox base image |
-| `BVP_WEB_PORT` | `4173` | dashboard port (web mode) |
 | `DSH_BVP_MODEL` | `openai/gpt-oss-120b` | Model for the hello smoke test |
 
 ## Repository layout
 
 ```
-cordis.yml             the composition: LLM service + adapter + one plugin per stage
-web.yml                the loop + dashboard composition (web mode)
+cordis.yml             console composition: LLM service + adapter + stages + console runner
 run-composition.mjs    runner: loads a composition by path (default ./cordis.yml)
+Makefile               setup, check, build, web, console, hello, clean
 src/
-  openai-adapter.ts    OpenAI-wire provider adapter for ctx.llm
+  openai-adapter.ts    OpenAI-wire provider adapter for ctx.llm (tools included)
   models.ts            model registry: stage to model, specialist roster
   bvp-triage.ts        triage stage
   bvp-decompose.ts     decompose stage
@@ -156,13 +176,18 @@ src/
   bvp-workspace.ts     workspace: the gVisor bridge
   bvp-verify.ts        verify stage
   bvp-report.ts        report stage
-  bvp-loop.ts          orchestrator: runs the loop live
-  bvp-web.ts           web dashboard: SSE live view, localhost only
+  bvp-loop.ts          orchestrator: the loop as a bvpLoop service
+  bvp-console.ts       console runner: fires the loop once on load
+  bvp-tool.ts          the bvp tool for dsh profiles (model-callable)
+patches/
+  bvp-web.yml          dsh Web UI overlay: inserts the compiled plugins
+scripts/
+  build.mjs            esbuild: src/*.ts -> dist/*.js
 examples/
   hello.ts             provider smoke test
   hello.yml            smoke-test composition
 bin/
-  dsh-bvp.mjs          CLI entry: dsh-bvp [--web] [--port N] [request]
+  dsh-bvp.mjs          CLI entry: dsh-bvp [--web] [--port N] [--no-open] [request]
 ```
 
 ## Status
@@ -173,7 +198,9 @@ Demo-grade, and honest about it:
 - The loop ran end to end against an OpenAI-wire gateway: triage, decompose,
   parallel waves, sandbox compile, verify, report.
 - Bespoke by design: one plugin per stage, no framework under cordis.
-- The web dashboard streams the same loop over SSE; console mode is unchanged.
+- The stock dsh Web UI runs the same loop through the `bvp` tool: verified
+  end to end — the agent calls the tool, the loop runs in the tool call, the
+  report comes back as the tool result.
 
 ## License
 

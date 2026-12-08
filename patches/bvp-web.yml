@@ -1,0 +1,26 @@
+# dsh Web UI overlay: loads the BVP loop into the stock harness profile as
+# plugins. Paths are relative to this file and resolve against the compiled
+# bundle (npm run build -> dist/). The dsh Web UI then exposes the loop as the
+# "bvp" tool: chat with the agent, ask it to run the loop, get the report.
+# Load with: dsh web --patch patches/bvp-web.yml   (or: dsh-bvp --web)
+- insert:
+    - id: bvp-openai-adapter
+      name: ../dist/openai-adapter.js
+    - id: bvp-triage
+      name: ../dist/bvp-triage.js
+    - id: bvp-decompose
+      name: ../dist/bvp-decompose.js
+    - id: bvp-specialist
+      name: ../dist/bvp-specialist.js
+    - id: bvp-workspace
+      name: ../dist/bvp-workspace.js
+    - id: bvp-dispatch
+      name: ../dist/bvp-dispatch.js
+    - id: bvp-verify
+      name: ../dist/bvp-verify.js
+    - id: bvp-report
+      name: ../dist/bvp-report.js
+    - id: bvp-loop
+      name: ../dist/bvp-loop.js
+    - id: bvp-tool
+      name: ../dist/bvp-tool.js
