@@ -1,0 +1,5 @@
+# Smoke-test composition: the LLM service, the provider adapter, and the
+# hello probe. Run it with: npm run hello
+- name: '@deepseek-ai/dsh-llm'
+- name: '../src/openai-adapter.ts'
+- name: './hello.ts'

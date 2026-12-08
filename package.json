@@ -1,0 +1,40 @@
+{
+  "name": "dsh-bvp",
+  "version": "0.1.0",
+  "description": "The BVP request loop as bespoke DeepSeek Harness plugins — triage, decompose, elephant-goldfish dispatch, gVisor sandbox, verify, report.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weslien/dsh-bvp.git"
+  },
+  "keywords": [
+    "deepseek",
+    "cordis",
+    "agent",
+    "orchestration",
+    "gvisor",
+    "sandbox",
+    "llm"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node --import tsx run-composition.mjs ./cordis.yml",
+    "hello": "node --import tsx run-composition.mjs ./examples/hello.yml"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis-plugin-include": "~1.1.0",
+    "@deepseek-ai/cordis-plugin-loader": "~1.1.0",
+    "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm-deepseek": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm-deepseek-api-key": "0.2.2-rc.5"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

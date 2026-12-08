@@ -1,0 +1,14 @@
+# The BVP loop on the DeepSeek Harness, composed as bespoke plugins.
+# The LLM service, the bespoke OpenAI-wire provider adapter, one plugin per
+# loop stage (triage, decompose, specialist goldfish, workspace gVisor bridge,
+# dispatch elephant, verify, report), and the orchestrator that runs them live.
+- name: '@deepseek-ai/dsh-llm'
+- name: './src/openai-adapter.ts'
+- name: './src/bvp-triage.ts'
+- name: './src/bvp-decompose.ts'
+- name: './src/bvp-specialist.ts'
+- name: './src/bvp-workspace.ts'
+- name: './src/bvp-dispatch.ts'
+- name: './src/bvp-verify.ts'
+- name: './src/bvp-report.ts'
+- name: './src/bvp-loop.ts'
