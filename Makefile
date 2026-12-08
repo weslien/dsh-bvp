@@ -30,13 +30,15 @@ setup:
 	@$(MAKE) --no-print-directory check
 
 deps-dsh:
-	npm install -g @deepseek-ai/dsh
+	npm install -g @deepseek-ai/dsh@latest
 
 check:
 	@echo "platform: $(OS) $(ARCH)"
 	@node -e 'const v=process.versions.node.split(".").map(Number); process.exit(v[0]>=20?0:1)' \
 		&& echo "node:     ok ($$(node --version))" \
 		|| { echo "node:     MISSING or older than 20 — install Node.js 20+"; exit 1; }
+	@node -e 'const v=process.versions.node.split(".").map(Number); process.exit(v[0]>24||(v[0]===24&&v[1]>=9)?0:1)' \
+		|| echo "node:     WARNING — the stock dsh Web UI needs Node 24.9+; run 'nvm install && nvm use' (.nvmrc pins 24). Console mode runs on Node 20+."
 	@command -v dsh >/dev/null 2>&1 \
 		&& echo "dsh:      ok ($$(dsh --version 2>/dev/null | head -1)) — make web works" \
 		|| echo "dsh:      MISSING — run 'make deps-dsh' (needed for make web only)"

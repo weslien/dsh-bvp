@@ -79,13 +79,14 @@ point `OPENAI_BASE_URL` at your own gateway.
 
 Requirements:
 
-- Node.js 20 or newer
+- Node.js 20 or newer (Node 24.9+ for the stock Web UI — `.nvmrc` pins 24)
 - An OpenAI-wire model endpoint and API key (defaults to OpenAI proper)
 - Optional, for the stock Web UI: the dsh CLI (`make deps-dsh`)
 - Optional, for the sandbox: podman, gVisor (`runsc`), and passwordless sudo
   for podman (Linux only; the loop degrades to text-only without it)
 
 ```bash
+nvm use                        # Node 24 from .nvmrc; the Web UI needs 24.9+
 make setup                     # npm install + environment check
 cp .env.example .env.local    # fill in your key
 set -a; . ./.env.local; set +a
@@ -164,6 +165,7 @@ The workspace bridge (`src/bvp-workspace.ts`):
 
 ```
 cordis.yml             console composition: LLM service + adapter + stages + console runner
+.nvmrc                 Node 24 for nvm; the dsh Web UI needs 24.9+
 run-composition.mjs    runner: loads a composition by path (default ./cordis.yml)
 Makefile               setup, check, build, web, console, hello, clean
 src/
